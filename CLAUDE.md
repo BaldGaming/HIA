@@ -70,22 +70,22 @@ fix: Resolve background idle freeze, token expiry, and service leaks
 
 ## 6. Architecture Map
 - **`ViaApplication.kt`** (registered in the manifest): plants `Timber.DebugTree()` + `FileLoggingTree`; installs a global uncaught-exception handler that logs the fatal crash via `Timber.e` and then delegates to Android's default handler.
-- **`FileLoggingTree.kt`:** appends `[dd/MM/yyyy HH:mm:ss] [LEVEL] tag:message` to `filesDir/app_logs.txt`; wrapped in try/catch; deletes the file when it exceeds 2 MB.
+- **`FileLoggingTree.kt`:** appends `[dd/MM/yyyy HH:mm:ss] [LEVEL] message` (prefixed with `tag:` only when set via `Timber.tag()`) to `filesDir/app_logs.txt`; wrapped in try/catch; deletes the file when it exceeds 2 MB.
 - **`ApiService.kt`:** Retrofit interface + Dropbox/Azure data classes (`listFolder`, `getTemporaryLink`, `refreshAccessToken`, `getAzureTTS`, `uploadFile`, `deleteFile`, `downloadIndex`).
 - **`MainActivity.kt`:** 6 buttons, `audioQueue`, `channelsMap`, `MediaController` lifecycle, TTS, Dropbox sync, and the `DropboxAuth` object (bottom of file).
   - **Networking:** one shared `OkHttpClient` (15s timeouts, `retryOnConnectionFailure(true)`) behind 3 Retrofit services built once in `onCreate()`: `apiService` (`api.dropboxapi.com`), `contentApiService` (`content.dropboxapi.com`), `azureApiService` (`<region>.tts.speech.microsoft.com/cognitiveservices/`).
-  - **Dropbox library (`/via_audio`):** `.mp3/.wav/.aac/.m4a`, sorted by the first number in the filename. Channel = first number `/ 100`, valid range `10..99` (e.g. `1019` → channel 10). Channel names parsed from `/via_audio/index.txt` (lines with a 4-digit number). Heard status mirrored to Dropbox as empty sibling `.h` files (upload/delete; Hebrew in the `Dropbox-API-Arg` header is `\uXXXX`-escaped). `.h` files are skipped on listing and **not read back** yet.
-  - **TTS:** Azure Neural `he-IL-AvriNeural`, `<prosody rate="+10%">`, output `riff-24khz-16bit-mono-pcm`, cached forever in `cacheDir/tts_cache/<text.hashCode()>.wav` (no eviction, to protect the 500k chars/month quota; usage counted in `tts_char_count`). Fallback: offline Android `TextToSpeech` (`he`).
+  - **Dropbox library (`/via_audio`):** `.mp3/.wav/.aac/.m4a`, sorted by the first number in the filename. Channel = first number `/ 100`, valid range `10..99` (e.g. `1019` → channel 10). Channel names parsed from `/via_audio/index.txt` (lines with a 4-digit number). Heard status mirrored to Dropbox as empty sibling `.h` files (upload/delete; Hebrew in the `Dropbox-API-Arg` header is `\uXXXX`-escaped). `.h` files are kept out of `audioQueue`, but `refreshLibrary()` reads them back: a marker sets `heard_<path>` = true locally (add-only, never un-marks).
+  - **TTS:** Azure Neural `he-IL-AvriNeural`, `<prosody rate="+10%">`, output `riff-24khz-16bit-mono-pcm`, cached forever in `cacheDir/tts_cache/<text.hashCode()>.wav` (no eviction, to protect the 500k chars/month quota; usage counted in `tts_char_count`, only after a successful Azure response). Fallback: offline Android `TextToSpeech` (`he`).
   - **Prefetch (`updateSlidingWindow`)**: ±15 tracks around `currentAudioIndex` (3 title variants each) + channel announcements + static UI strings.
   - **Playback:** `pauseAudio()` and transient audio-focus loss rewind 3s and save `last_pos_<path>` + `last_active_index`. `progressJob` auto-marks heard: ≤30m → 92%, 30–60m → 95%, >60m → 98%. `STATE_ENDED` marks heard and auto-advances to the next unheard track (announces it, then auto-plays). Stream errors (bad HTTP / network / timeout / unspecified) → save position and re-fetch a fresh Dropbox link.
   - **SoundPool:** `R.raw.end_jingle_0` after title reads, `R.raw.admin_beep_sfx` for admin beeps. (`end_jingle_1..6` and `heard_jingle` exist but are unused.)
   - **Daily tip** (`checkAndPlayDailyInstructions`, on `onResume`): one random button tip per logical day; day rolls over at 04:00.
   - **Wake:** `PARTIAL_WAKE_LOCK` (4h cap) while playing; `FLAG_KEEP_SCREEN_ON` only while TTS speaks.
-  - **System back:** double-tap within 2s exits (`finish()`).
+  - **System back:** double-tap within 2s exits (`finish()`). The first press vibrates and speaks "לחיצה נוספת על חזור תסגור את האפליקציה" (no Toast).
 - **`PlaybackService.kt`** (`foregroundServiceType="mediaPlayback"`): `MediaSessionService` with `ExoPlayer` (`USAGE_MEDIA`, `AUDIO_CONTENT_TYPE_MUSIC`, handles audio focus, `WAKE_MODE_NETWORK`, `setSkipSilenceEnabled(true)`) + `MediaSession`.
 - **`DevFragment.kt`:** admin hub — toolbar, 6-button grid with info (ⓘ) dialogs, pagination row (not wired), and a child `FragmentContainerView` for sub-screens. Handles layered back navigation and a TTS gag if the dev exits mid-warning.
 - **`AudioFragment.kt`:** ShawnLin `NumberPicker` with values `(1..400) / 20f` → `"0.05"`…`"20.0"` (default index 19 = 1.0x). Save button persists to `AudioPrefs` and applies `PlaybackParameters` immediately. The picker only supports global `textColor` and center `selectedTextColor`. `tts_number_picker` exists in the layout but isn't wired.
-- **`LogsFragment.kt`:** shows a separate log stored in `LogPrefs` (`saved_logs`) with date separators and LTR marks; the "log" button currently appends `"test"`. **It does not read `app_logs.txt` yet.**
+- **`LogsFragment.kt`:** shows the last 1000 lines of `app_logs.txt` (read on `Dispatchers.IO`). "Clear Logs" button: tap shows a hint Toast, long press deletes the file.
 - **Empty stubs:** `FileManagementFragment`, `FileMarkingFragment`, `OfflineFragment`, `StatisticsFragment` (file is `statisticsFragment.kt`).
 
 ---
@@ -105,7 +105,7 @@ fix: Resolve background idle freeze, token expiry, and service leaks
 ## 8. SharedPreferences Keys
 - **`via_prefs`:** `last_active_index`, `last_pos_<path>`, `heard_<path>`, `last_known_count`, `tts_month`, `tts_char_count`, `last_instruction_date`
 - **`AudioPrefs`:** `saved_exo_index` (Int, default 19), `saved_exo_speed` (Float, default 1.0f)
-- **`LogPrefs`:** `saved_logs`, `last_log_date`
+- **`LogPrefs`:** no longer used (old `saved_logs` / `last_log_date` values may still sit on the device).
 
 ---
 
@@ -122,18 +122,12 @@ Most of these came from fixing a ~2-hour idle/Doze freeze:
 ---
 
 ## 10. Known Issues (not fixed yet)
-- `LogsFragment` doesn't display `app_logs.txt` (the file `FileLoggingTree` writes), and has no "Clear Logs" button.
-- Admin grid: `btn_3` is labelled "File Marking" but opens `FileManagementFragment`; `btn_4` is the reverse.
-- The 7-tap admin warning spoken in `titleBtn` has `זֶה,` but the prefetch copy in `updateSlidingWindow()` has `זֶה ` → different hash, prefetch is wasted.
-- `.h` heard markers are uploaded but never read back, so a reinstall loses heard status.
-- `AudioFragment` log messages have no `VIA_` prefix.
-- README says "marked at 98%" (actual: 92/95/98% by length) and "API 21+" (actual minSdk 26).
-- `firebase-database` dependency and the Compose BOM are declared but unused.
+- `listFolder` ignores Dropbox's `has_more` / cursor, so a very large `/via_audio` (roughly 2000+ entries, `.h` markers included) would be silently truncated.
+- Un-marking a file deletes its `.h` asynchronously; if that delete fails (offline) or a refresh lands first, the next `refreshLibrary()` re-marks it as heard.
 
 ---
 
 ## 11. Active TODOs
 - Wire `tts_number_picker` in `AudioFragment` and apply the saved speed to both Azure SSML `<prosody rate="...">` and offline `fallbackTts` (see `// TODO: Add an update for the tts speed` in `MainActivity.connectMediaController()`). Note: changing the prosody rate changes the SSML, not the cache key — cached `.wav` files would keep the old speed unless the key includes the rate.
-- Replace the `LogsFragment` test button with a real log report.
 - Implement File Management, File Marking, Offline Mode and Statistics admin screens.
 - Monitor `app_logs.txt` from field testing on the target device to confirm the 2-hour idle freeze is resolved.

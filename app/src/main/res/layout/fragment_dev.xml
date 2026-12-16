@@ -42,43 +42,6 @@
         app:layout_constraintVertical_bias="0.5"
         app:tint="@color/greenTheme" />
 
-    <!--TODO: Put this in a new fragment-->
-    <!-- Log UI -->
-    <ScrollView
-        android:id="@+id/logScrollView"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:fillViewport="true"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/admin_toolbar">
-
-        <TextView
-            android:id="@+id/logTextView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:padding="16dp"
-            android:text="REPLACE ME?\n"
-            android:textColor="@color/text"
-            android:textSize="14sp" />
-    </ScrollView>
-
-    <!--TODO-->
-    <!-- This as well -->
-    <Button
-        android:id="@+id/logButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="16dp"
-        android:text="log"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
     <!-- Page Controls -->
     <LinearLayout
         android:id="@+id/page_layout"

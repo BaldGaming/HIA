@@ -48,15 +48,15 @@
             android:textSize="14sp" />
     </ScrollView>
 
-    <!-- The Test Log Button -->
+    <!-- The Clear Logs Button (hold to clear) -->
     <Button
-        android:id="@+id/logButton"
+        android:id="@+id/clearLogsButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
         android:backgroundTint="@color/adminBtn"
-        android:text="log"
+        android:text="Clear Logs"
         android:textColor="@color/greenTheme"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />

@@ -75,7 +75,7 @@ class AudioFragment : Fragment() {
         exoPlayerNumberPicker.setOnClickListener {
             val selectedIndex = exoPlayerNumberPicker.value
             actualExoPlayerSpeed = speedOptions[selectedIndex].toFloat()
-            Timber.d(String.format(java.util.Locale.US, "User tapped on speed: %.2f", actualExoPlayerSpeed))
+            Timber.d(String.format(java.util.Locale.US, "VIA_Admin: User tapped on speed: %.2f", actualExoPlayerSpeed))
         }
 
         /**
@@ -84,7 +84,7 @@ class AudioFragment : Fragment() {
         exoPlayerNumberPicker.setOnValueChangedListener(object : NumberPicker.OnValueChangeListener {
             override fun onValueChange(picker: NumberPicker?, oldVal: Int, newVal: Int) {
                 actualExoPlayerSpeed = speedOptions[newVal].toFloat()
-                Timber.d(String.format(java.util.Locale.US, "Speed changed to: %.2f", actualExoPlayerSpeed))
+                Timber.d(String.format(java.util.Locale.US, "VIA_Admin: Speed changed to: %.2f", actualExoPlayerSpeed))
             }
         })
 
@@ -95,7 +95,7 @@ class AudioFragment : Fragment() {
             override fun onScrollStateChange(picker: NumberPicker, scrollState: Int) {
                 if (scrollState == NumberPicker.OnScrollListener.SCROLL_STATE_IDLE) {
                     actualExoPlayerSpeed = speedOptions[picker.value].toFloat()
-                    Timber.d(String.format(java.util.Locale.US, "Scroll idle at speed: %.2f", actualExoPlayerSpeed))
+                    Timber.d(String.format(java.util.Locale.US, "VIA_Admin: Scroll idle at speed: %.2f", actualExoPlayerSpeed))
                 }
             }
         })
@@ -116,10 +116,10 @@ class AudioFragment : Fragment() {
             // Check if it saved correctly
             if (isSaved) {
                 Toast.makeText(context, "Saved!", Toast.LENGTH_SHORT).show()
-                Timber.d("Speed applied and saved to SharedPreferences")
+                Timber.d("VIA_Admin: Speed applied and saved to SharedPreferences")
             } else {
                 Toast.makeText(context, "Failed to save!", Toast.LENGTH_SHORT).show()
-                Timber.e("ERROR: Failed to save speed to SharedPreferences.")
+                Timber.e("VIA_Admin: Failed to save speed to SharedPreferences.")
             }
         }
     }

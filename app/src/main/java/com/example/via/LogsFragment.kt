@@ -1,6 +1,5 @@
 package com.example.via
 
-import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -8,11 +7,14 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.core.content.edit
+import android.widget.Toast
 import androidx.fragment.app.Fragment
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import java.io.File
 
 class LogsFragment : Fragment() {
 
@@ -21,10 +23,8 @@ class LogsFragment : Fragment() {
     private lateinit var logScrollView: ScrollView
     private lateinit var logsToolbar: androidx.appcompat.widget.Toolbar
 
-    // lazy prefs
-    private val prefs by lazy {
-        requireContext().getSharedPreferences("LogPrefs", Context.MODE_PRIVATE)
-    }
+    // Only shows the newest lines so a 2MB log file doesn't choke the TextView
+    private val maxLines = 1000
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -45,76 +45,62 @@ class LogsFragment : Fragment() {
             parentFragmentManager.popBackStack()
         }
 
-        // Load existing logs when the app opens
+        // Load the log file when the screen opens
         loadLogs()
 
-        // Button
-        val logButton = view.findViewById<Button>(R.id.logButton)
-        logButton.setOnClickListener {
-            // TODO: REPLACE THIS WITH AN ACTUAL LOG REPORT !!!
-            appendLog("test")
+        // Clear button (hold only, so a stray tap can't wipe field-test logs)
+        val clearLogsButton = view.findViewById<Button>(R.id.clearLogsButton)
+        clearLogsButton.setOnClickListener {
+            Toast.makeText(context, "Hold to clear logs", Toast.LENGTH_SHORT).show()
+        }
+        clearLogsButton.setOnLongClickListener {
+            clearLogs()
+            true
         }
     }
 
+    // Gets the file FileLoggingTree writes every Timber call into
+    private fun getLogFile(): File = File(requireContext().filesDir, "app_logs.txt")
+
+    // Reads the tail of app_logs.txt off the main thread and shows it
     private fun loadLogs() {
+        val logFile = getLogFile()
 
-        // Load the string and immediately trim any trailing invisible newlines
-        val savedText = prefs.getString("saved_logs", "")?.trim() ?: ""
-        logTextView.text = savedText
+        viewLifecycleOwner.lifecycleScope.launch {
+            val logText = withContext(Dispatchers.IO) {
+                try {
+                    if (logFile.exists()) {
+                        logFile.readLines().takeLast(maxLines).joinToString("\n")
+                    } else {
+                        ""
+                    }
+                } catch (e: Exception) {
+                    "Failed to read app_logs.txt: ${e.message}"
+                }
+            }
 
-        logScrollView.post {
-            logScrollView.fullScroll(ScrollView.FOCUS_DOWN)
+            logTextView.text = logText.ifEmpty { "No logs yet." }
+
+            logScrollView.post {
+                logScrollView.fullScroll(ScrollView.FOCUS_DOWN)
+            }
         }
     }
 
-    fun appendLog(message: String) {
-        val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-        val timestamp = timeFormat.format(Date())
-        // Put an invisible Left-To-Right mark (\u200E) back so the brackets don't shift
-        val newLog = "\u200E[$timestamp]: $message"
+    // Deletes app_logs.txt and reloads the (now almost empty) view
+    private fun clearLogs() {
+        val logFile = getLogFile()
+        val isCleared = !logFile.exists() || logFile.delete()
 
-        val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
-        val datestamp = dateFormat.format(Date())
-        val newDate = "---$datestamp---"
-
-        // Grab the current text on screen first before changing anything
-        val currentText = logTextView.text.toString().trim()
-
-        // Get the old date (default to an empty string)
-        val oldDate = prefs.getString("last_log_date", "")
-
-        // Simple String comparison to see if it's a new day
-        val isNewDay = (datestamp != oldDate)
-
-        // Build the new string manually
-        val updatedText = if (currentText.isEmpty()) {
-            if (isNewDay) {
-                "$newDate\n$newLog"
-            } else {
-                newLog
-            }
-        } else if (isNewDay) {
-            // Old logs first, gap, new date, new log
-            "$currentText\n\n$newDate\n$newLog"
+        if (isCleared) {
+            // Becomes the first line of the fresh log file
+            Timber.i("VIA_Admin: app_logs.txt cleared from the Logs screen.")
+            Toast.makeText(context, "Logs cleared", Toast.LENGTH_SHORT).show()
         } else {
-            "$currentText\n$newLog"
+            Timber.e("VIA_Admin: Failed to delete app_logs.txt.")
+            Toast.makeText(context, "Failed to clear logs!", Toast.LENGTH_SHORT).show()
         }
 
-        // Overwrite the TextView entirely
-        logTextView.text = updatedText
-
-        // Save the trimmed string and the new date to storage
-        prefs.edit {
-            putString("saved_logs", updatedText)
-
-            // Only update the saved date if a new day actually started
-            if (isNewDay) {
-                putString("last_log_date", datestamp)
-            }
-        }
-
-        logScrollView.post {
-            logScrollView.fullScroll(ScrollView.FOCUS_DOWN)
-        }
+        loadLogs()
     }
 }

@@ -32,7 +32,6 @@ import android.speech.tts.UtteranceProgressListener
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -184,12 +183,9 @@ class MainActivity : AppCompatActivity() {
                     Timber.d("VIA_System: Double-tap back registered. Exiting app.")
                     finish() // Closes the app completely
                 } else {
-                    // Notifies the user to press again
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Press back again to exit",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    // Notifies the user to press again (haptic + voice, no visual-only feedback)
+                    vibrate()
+                    speak("לחיצה נוספת על חזור תסגור את האפליקציה")
                 }
                 // Updates the memory to the time of the latest press
                 pressedTime = System.currentTimeMillis()
@@ -266,7 +262,7 @@ class MainActivity : AppCompatActivity() {
 
         // Build the SoundPool engine
         soundPool = SoundPool.Builder()
-            .setMaxStreams(50) // Only need 1 stream for a single jingle
+            .setMaxStreams(50) // Max sounds that can overlap (jingle + admin beeps)
             .setAudioAttributes(audioAttributes)
             .build()
 
@@ -744,7 +740,7 @@ class MainActivity : AppCompatActivity() {
         for (i in startIndex..endIndex) {
             val cleanTitle = getCleanTitle(audioQueue[i].title)
             val textNormal = "שם הקובץ הינו $cleanTitle"
-            val textHeard = "שם הקובץ הינו $cleanTitle. כבר האזנת לקובץ זה."
+            val textHeard = "כבר האזנת לקובץ זה. שם הקובץ הינו $cleanTitle."
             val textAutoPlay = "הקובץ הסתיים, עובר לקובץ הבא. שם הקובץ הינו $cleanTitle"
 
             // Silently downloads the audio file if it doesn't already exist
@@ -786,7 +782,9 @@ class MainActivity : AppCompatActivity() {
             "כל הקבצים סומנו כהושלמו",
             "האפליקציה בודקת אם יש עדכון ברשימת הקבצים",
             "נוסף קובץ אחד חדש",
-            "מַצַּב מְנַהֵל הופְעָל$dot יֵשׁ לָכֶם חָמֵשׁ שְׁנִיּוֹת לְאַשֵּׁר כְּנִיסָה לְמָסָךְ זֶה אַחֶרֶת הָאַפְּלִיקַצְיָה תַּחֲזֹר לַמָּסָךְ הָרָאשִׁי.",
+            "אין קבצים חדשים",
+            "לחיצה נוספת על חזור תסגור את האפליקציה",
+            "מַצַּב מְנַהֵל הופְעָל$dot יֵשׁ לָכֶם חָמֵשׁ שְׁנִיּוֹת לְאַשֵּׁר כְּנִיסָה לְמָסָךְ זֶה, אַחֶרֶת הָאַפְּלִיקַצְיָה תַּחֲזֹר לַמָּסָךְ הָרָאשִׁי.",
             "אתה משתמש באפליקציה בשם וי אה$dot כפתור ירוק: לחיצה תתחיל ותפסיק את השמע$comma ולחיצה ארוכה תסמן כנשמע$dot כפתור אדום: תקריא את הכותרת$comma ולחיצה ארוכה תשמיע את כל הכפתורים$dot כפתור כחול: מעביר לערוץ הבא$dot כפתור צהוב: מעביר לערוץ הקודם$comma ולחיצה ארוכה תעביר לתחילת הקובץ$dot לחיצה על כחול וצהוב יחד ירענן את הרשימה$dot כפתור ורוד: מעביר לקובץ הבא$comma ולחיצה ארוכה יעביר לקובץ הבא שלא הושמע עדיין$dot כפתור לבן: מעביר לקובץ קודם$comma ולחיצה ארוכה תעביר לתחילת הרשימה$dot לחיצה על ורוד ולבן יחד תסגור את האפליקציה$dot עבור הסברים נוספים$comma תפנה לירדן$dot"
         )
         staticStrings.forEach { prefetchTTS(it) }
@@ -824,26 +822,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // TTS Token tracker
-        // Formats today's date to check if a new billing month has started (e.g. "2026-04")
-        val sdf = SimpleDateFormat("yyyy-MM", Locale.getDefault())
-        val currentMonth = sdf.format(Date())
-        val savedMonth = prefs.getString("tts_month", "")
-
-        var currentCount = prefs.getInt("tts_char_count", 0)
-
-        // Resets the count to 0 if it is a new month
-        if (currentMonth != savedMonth) {
-            currentCount = 0
-            prefs.edit { putString("tts_month", currentMonth) }
-        }
-
-        // Adds the character length of the current sentence to the monthly odometer
-        val newCount = currentCount + text.length
-        prefs.edit { putInt("tts_char_count", newCount) }
-
-        Timber.i("VIA_TTS: Monthly Azure Characters Used: $newCount / 500000")
-
         // Formats the SSML request
         val ssmlText = """
             <speak version='1.0' xml:lang='he-IL'>
@@ -868,6 +846,26 @@ class MainActivity : AppCompatActivity() {
                 )
 
                 if (response.isSuccessful) {
+                    // TTS Token tracker (only counts requests Azure actually billed)
+                    // Formats today's date to check if a new billing month has started (e.g. "2026-04")
+                    val sdf = SimpleDateFormat("yyyy-MM", Locale.getDefault())
+                    val currentMonth = sdf.format(Date())
+                    val savedMonth = prefs.getString("tts_month", "")
+
+                    var currentCount = prefs.getInt("tts_char_count", 0)
+
+                    // Resets the count to 0 if it is a new month
+                    if (currentMonth != savedMonth) {
+                        currentCount = 0
+                        prefs.edit { putString("tts_month", currentMonth) }
+                    }
+
+                    // Adds the character length of the current sentence to the monthly odometer
+                    val newCount = currentCount + text.length
+                    prefs.edit { putInt("tts_char_count", newCount) }
+
+                    Timber.i("VIA_TTS: Monthly Azure Characters Used: $newCount / 500000")
+
                     response.body()?.bytes()?.let { audioBytes ->
                         // Saves the voice stream to the local cache
                         FileOutputStream(cachedVoiceFile).use { it.write(audioBytes) }
@@ -928,25 +926,6 @@ class MainActivity : AppCompatActivity() {
 
         if (cachedVoiceFile.exists()) return
 
-        // TTS Token tracker
-        val sdf = SimpleDateFormat("yyyy-MM", Locale.getDefault())
-        val currentMonth = sdf.format(Date())
-        val savedMonth = prefs.getString("tts_month", "")
-
-        var currentCount = prefs.getInt("tts_char_count", 0)
-
-        // Resets the count to 0 if it is a new month
-        if (currentMonth != savedMonth) {
-            currentCount = 0
-            prefs.edit { putString("tts_month", currentMonth) }
-        }
-
-        // Adds the character length of the current sentence to the monthly odometer
-        val newCount = currentCount + text.length
-        prefs.edit { putInt("tts_char_count", newCount) }
-
-        Timber.i("VIA_TTS: Monthly Azure Characters Used: $newCount / 500000 (Prefetch)")
-
         val ssmlText = """
             <speak version='1.0' xml:lang='he-IL'>
                 <voice xml:lang='he-IL' xml:gender='Male' name='he-IL-AvriNeural'>
@@ -964,6 +943,25 @@ class MainActivity : AppCompatActivity() {
                 val response =
                     azureApiService.getAzureTTS(BuildConfig.AZURE_TTS_KEY, ssml = requestBody)
                 if (response.isSuccessful) {
+                    // TTS Token tracker (only counts requests Azure actually billed)
+                    val sdf = SimpleDateFormat("yyyy-MM", Locale.getDefault())
+                    val currentMonth = sdf.format(Date())
+                    val savedMonth = prefs.getString("tts_month", "")
+
+                    var currentCount = prefs.getInt("tts_char_count", 0)
+
+                    // Resets the count to 0 if it is a new month
+                    if (currentMonth != savedMonth) {
+                        currentCount = 0
+                        prefs.edit { putString("tts_month", currentMonth) }
+                    }
+
+                    // Adds the character length of the current sentence to the monthly odometer
+                    val newCount = currentCount + text.length
+                    prefs.edit { putInt("tts_char_count", newCount) }
+
+                    Timber.i("VIA_TTS: Monthly Azure Characters Used: $newCount / 500000 (Prefetch)")
+
                     response.body()?.bytes()?.let { audioBytes ->
                         FileOutputStream(cachedVoiceFile).use { it.write(audioBytes) }
                         Timber.d(
@@ -1167,11 +1165,16 @@ class MainActivity : AppCompatActivity() {
                 // Clears the audio queue
                 audioQueue.clear()
 
+                // Collects the .h heard markers on Dropbox (lowercased, Dropbox paths are case-insensitive)
+                val heardMarkers = mutableSetOf<String>()
+
                 response.entries.forEach { entry ->
                     val nameLower = entry.name.lowercase()
 
-                    if (nameLower.endsWith(".h"))
+                    if (nameLower.endsWith(".h")) {
+                        heardMarkers.add(entry.pathDisplay.lowercase())
                         return@forEach
+                    }
 
                     if (nameLower.endsWith(".mp3") || nameLower.endsWith(".wav") ||
                         nameLower.endsWith(".aac") || nameLower.endsWith(".m4a")
@@ -1200,6 +1203,22 @@ class MainActivity : AppCompatActivity() {
                     currentAudioIndex.coerceIn(0, audioQueue.size - 1)
                 } else {
                     0
+                }
+
+                // Restores heard status from the Dropbox .h markers (e.g. after a reinstall).
+                // Only adds marks, never removes them, so local progress is never lost.
+                var restoredCount = 0
+                prefs.edit {
+                    audioQueue.forEach { file ->
+                        val markerPath = (file.path.substringBeforeLast(".") + ".h").lowercase()
+                        if (markerPath in heardMarkers && !prefs.getBoolean("heard_${file.path}", false)) {
+                            putBoolean("heard_${file.path}", true)
+                            restoredCount++
+                        }
+                    }
+                }
+                if (restoredCount > 0) {
+                    Timber.i("VIA_Sync: Restored heard status for $restoredCount files from Dropbox .h markers")
                 }
 
                 // Dynamically extract only the channels that actually exist to save Azure API calls

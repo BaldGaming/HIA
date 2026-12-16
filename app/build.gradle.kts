@@ -51,7 +51,6 @@ val computedVersionCode = (majorVersion * 100000) + (minorCount * 100) + patchCo
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.google.gms.google.services)
 }
 
 // Google's official, crash-proof way to name APKs in modern AGP.
@@ -145,11 +144,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.constraintlayout)
-    implementation(libs.firebase.database)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-
-    // Shit for messages
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
 }

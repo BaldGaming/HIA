@@ -11,8 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageButton
-import android.widget.ScrollView
-import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -31,10 +29,6 @@ class DevFragment : Fragment() {
 
     // The master switch to instantly kill the background timer
     private var countdownJob: Job? = null
-
-    // Declare the views
-    private lateinit var logTextView: TextView
-    private lateinit var logScrollView: ScrollView
 
     // Defines the layout containers for the dev screen
     private lateinit var toolbar: androidx.appcompat.widget.Toolbar
@@ -93,8 +87,6 @@ class DevFragment : Fragment() {
             })
 
         // Find the views by their IDs
-        logTextView = view.findViewById(R.id.logTextView)
-        logScrollView = view.findViewById(R.id.logScrollView)
         toolbar = view.findViewById(R.id.admin_toolbar)
         paginationLayout = view.findViewById(R.id.page_layout)
         buttonGrid = view.findViewById(R.id.button_grid)
@@ -104,8 +96,8 @@ class DevFragment : Fragment() {
         // Menu buttons
         val logBtn = view.findViewById<Button>(R.id.btn_1)
         val audioBtn = view.findViewById<Button>(R.id.btn_2)
-        val fileManagementBtn = view.findViewById<Button>(R.id.btn_3)
-        val fileMarkingBtn = view.findViewById<Button>(R.id.btn_4)
+        val fileMarkingBtn = view.findViewById<Button>(R.id.btn_3)
+        val fileManagementBtn = view.findViewById<Button>(R.id.btn_4)
         val offlineBtn = view.findViewById<Button>(R.id.btn_5)
         val statisticsBtn = view.findViewById<Button>(R.id.btn_6)
 

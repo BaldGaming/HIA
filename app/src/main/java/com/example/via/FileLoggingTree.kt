@@ -28,7 +28,9 @@ class FileLoggingTree(private val context: Context) : Timber.Tree() {
         }
 
         // Build the string we want to save to a file
-        val finalLogLine = "[$timestamp] [$priorityString] $tag:$message\n"
+        // (tag is null unless set with Timber.tag(), so skip it instead of printing "null:")
+        val tagPrefix = if (tag != null) "$tag:" else ""
+        val finalLogLine = "[$timestamp] [$priorityString] $tagPrefix$message\n"
 
         try {
             // Get the file we want to write to

@@ -12,7 +12,7 @@ This app strips away complex menus, lists, and tiny text, replacing them with a 
 * **Gesture & Audio Navigation:** Users navigate via taps, long-presses, and dual-holds. Every action triggers haptic feedback, instantaneous UI jingles, and an audio confirmation in Hebrew via Azure's Neural TTS.
 * **Smart Cloud Streaming:** Audio files are stored remotely on Dropbox and streamed directly to the device. The app routinely checks for new files and alerts the user when new content is added.
 * **Automated Bookmarking:** The app remembers the exact playback position of every file. If the app is closed, interrupted, or a file is skipped, it resumes right where the user left off (with a 3-second rewind for context).
-* **"Heard" Tracking:** Files are automatically marked as completed upon reaching 98% playback. This status is synced back to Dropbox (via `.h` marker files) to maintain state across devices or fresh installs.
+* **"Heard" Tracking:** Files are automatically marked as completed upon reaching 92% playback (95% for files over 30 minutes, 98% for files over an hour). This status is synced back to Dropbox (via `.h` marker files) to maintain state across devices or fresh installs.
 * **Hidden Admin Controls:** To keep the interface completely uncluttered for the primary user, all configuration and maintenance tools are hidden behind a secure, delta-time multi-tap sequence on the title button.
 
 ## How It Works Under the Hood
@@ -26,7 +26,7 @@ While the front-end is intentionally simple, the back-end relies on modern Andro
 
 ## Tech Stack
 * **Language:** Kotlin
-* **Framework:** Android SDK (API 21+)
+* **Framework:** Android SDK (API 26+)
 * **Media:** AndroidX Media3 (ExoPlayer, MediaSession, MediaController), SoundPool
 * **Networking:** Retrofit, OkHttp, Gson
 * **Cloud Services:** Dropbox API (Storage/Streaming), Azure Cognitive Services (TTS)
