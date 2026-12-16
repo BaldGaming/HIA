@@ -272,8 +272,8 @@ class MainActivity : AppCompatActivity() {
 
         // Loads the MP3 from res/raw into RAM and save its ID
         soundPool?.let { pool ->
-            jingleId = pool.load(this, R.raw.short_jingle_0, 1)
-            beepId = pool.load(this, R.raw.beep_sfx, 1)
+            jingleId = pool.load(this, R.raw.end_jingle_0, 1)
+            beepId = pool.load(this, R.raw.admin_beep_sfx, 1)
         }
 
         /**
