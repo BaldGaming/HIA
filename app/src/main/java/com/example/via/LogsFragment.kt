@@ -23,8 +23,12 @@ class LogsFragment : Fragment() {
     private lateinit var logScrollView: ScrollView
     private lateinit var logsToolbar: androidx.appcompat.widget.Toolbar
 
-    // Only shows the newest lines so a 2MB log file doesn't choke the TextView
-    private val maxLines = 1000
+    // Only shows the newest entries so a 2MB log file doesn't choke the TextView
+    private val maxEntries = 1000
+
+    // Matches the "[dd/MM/yyyy HH:mm:ss]" prefix that starts every entry FileLoggingTree writes.
+    // Lines without it (e.g. crash stack traces) belong to the entry above them.
+    private val entryStartRegex = Regex("^\\[\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}]")
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -62,7 +66,7 @@ class LogsFragment : Fragment() {
     // Gets the file FileLoggingTree writes every Timber call into
     private fun getLogFile(): File = File(requireContext().filesDir, "app_logs.txt")
 
-    // Reads the tail of app_logs.txt off the main thread and shows it
+    // Reads the newest entries of app_logs.txt off the main thread and shows them
     private fun loadLogs() {
         val logFile = getLogFile()
 
@@ -70,7 +74,18 @@ class LogsFragment : Fragment() {
             val logText = withContext(Dispatchers.IO) {
                 try {
                     if (logFile.exists()) {
-                        logFile.readLines().takeLast(maxLines).joinToString("\n")
+                        // Groups the lines into entries so multi-line entries stay together
+                        val entries = mutableListOf<StringBuilder>()
+                        logFile.forEachLine { line ->
+                            if (entries.isEmpty() || entryStartRegex.containsMatchIn(line)) {
+                                entries.add(StringBuilder(line))
+                            } else {
+                                entries.last().append('\n').append(line)
+                            }
+                        }
+
+                        // Separates each entry with a blank line for readability
+                        entries.takeLast(maxEntries).joinToString("\n\n")
                     } else {
                         ""
                     }

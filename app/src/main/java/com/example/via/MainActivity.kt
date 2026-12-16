@@ -19,6 +19,7 @@ import android.content.ComponentName
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.media.AudioAttributes
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.Build
@@ -120,6 +121,8 @@ class MainActivity : AppCompatActivity() {
     var soundPool: SoundPool? = null
     private var jingleId: Int = 0
     var beepId: Int = 0
+    private var heardJingleId: Int = 0
+    private var heardJingleMs: Long = 0L // Length of the heard jingle, so the TTS waits for it to end
 
     // Public string for the admin messages
     val backMessage = "הַזְּמַן נִגְמַר, חזרתא לַמָּסָךְ הָרָאשִׁי."
@@ -270,6 +273,24 @@ class MainActivity : AppCompatActivity() {
         soundPool?.let { pool ->
             jingleId = pool.load(this, R.raw.end_jingle_0, 1)
             beepId = pool.load(this, R.raw.admin_beep_sfx, 1)
+            heardJingleId = pool.load(this, R.raw.heard_jingle, 1)
+        }
+
+        // Measures the heard jingle (SoundPool has no "finished playing" callback)
+        heardJingleMs = try {
+            val retriever = MediaMetadataRetriever()
+            try {
+                resources.openRawResourceFd(R.raw.heard_jingle).use { afd ->
+                    retriever.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                }
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 600L
+            } finally {
+                retriever.release()
+            }
+        } catch (e: Exception) {
+            Timber.w("VIA_Audio: Couldn't measure heard_jingle length, defaulting to 600ms: ${e.message}")
+            600L
         }
 
         /**
@@ -720,7 +741,7 @@ class MainActivity : AppCompatActivity() {
         val isHeard = prefs.getBoolean("heard_$currentPath", false)
 
         if (isHeard) {
-            speak("כבר האזנת לקובץ זה. שם הקובץ הינו $cleanTitle.", onComplete)
+            speak("כבר האזנת לקובץ זה. שם הקובץ הינו $cleanTitle.", onComplete, withHeardJingle = true)
         } else {
             speak("שם הקובץ הינו $cleanTitle", onComplete)
         }
@@ -793,7 +814,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // TTS function
-    fun speak(text: String, onComplete: (() -> Unit)? = null) {
+    fun speak(text: String, onComplete: (() -> Unit)? = null, withHeardJingle: Boolean = false) {
         // Sets the isVoiceBusy flag
         isVoiceBusy = true
 
@@ -810,6 +831,17 @@ class MainActivity : AppCompatActivity() {
 
         // Pauses the main music player
         if (mediaController?.isPlaying == true) pauseAudio()
+
+        // Plays the heard jingle first, then speaks once it has finished.
+        // Runs as ttsJob so any button that interrupts the voice also cancels the pending speech.
+        if (withHeardJingle) {
+            soundPool?.play(heardJingleId, 1f, 1f, 0, 0, 1f)
+            ttsJob = lifecycleScope.launch {
+                kotlinx.coroutines.delay(heardJingleMs)
+                speak(text, onComplete)
+            }
+            return
+        }
 
         // Creates the local cache folder if it doesn't already exist
         val ttsCacheDir = File(cacheDir, "tts_cache").apply { mkdirs() }

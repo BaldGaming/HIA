@@ -78,14 +78,14 @@ fix: Resolve background idle freeze, token expiry, and service leaks
   - **TTS:** Azure Neural `he-IL-AvriNeural`, `<prosody rate="+10%">`, output `riff-24khz-16bit-mono-pcm`, cached forever in `cacheDir/tts_cache/<text.hashCode()>.wav` (no eviction, to protect the 500k chars/month quota; usage counted in `tts_char_count`, only after a successful Azure response). Fallback: offline Android `TextToSpeech` (`he`).
   - **Prefetch (`updateSlidingWindow`)**: ±15 tracks around `currentAudioIndex` (3 title variants each) + channel announcements + static UI strings.
   - **Playback:** `pauseAudio()` and transient audio-focus loss rewind 3s and save `last_pos_<path>` + `last_active_index`. `progressJob` auto-marks heard: ≤30m → 92%, 30–60m → 95%, >60m → 98%. `STATE_ENDED` marks heard and auto-advances to the next unheard track (announces it, then auto-plays). Stream errors (bad HTTP / network / timeout / unspecified) → save position and re-fetch a fresh Dropbox link.
-  - **SoundPool:** `R.raw.end_jingle_0` after title reads, `R.raw.admin_beep_sfx` for admin beeps. (`end_jingle_1..6` and `heard_jingle` exist but are unused.)
+  - **SoundPool:** `R.raw.end_jingle_0` after title reads, `R.raw.admin_beep_sfx` for admin beeps, `R.raw.heard_jingle` before an already-heard title (`speak(..., withHeardJingle = true)` plays it, waits its length — measured once in `onCreate()` via `MediaMetadataRetriever` — then speaks, as a cancellable `ttsJob`). (`end_jingle_1..6` exist but are unused.)
   - **Daily tip** (`checkAndPlayDailyInstructions`, on `onResume`): one random button tip per logical day; day rolls over at 04:00.
   - **Wake:** `PARTIAL_WAKE_LOCK` (4h cap) while playing; `FLAG_KEEP_SCREEN_ON` only while TTS speaks.
   - **System back:** double-tap within 2s exits (`finish()`). The first press vibrates and speaks "לחיצה נוספת על חזור תסגור את האפליקציה" (no Toast).
 - **`PlaybackService.kt`** (`foregroundServiceType="mediaPlayback"`): `MediaSessionService` with `ExoPlayer` (`USAGE_MEDIA`, `AUDIO_CONTENT_TYPE_MUSIC`, handles audio focus, `WAKE_MODE_NETWORK`, `setSkipSilenceEnabled(true)`) + `MediaSession`.
 - **`DevFragment.kt`:** admin hub — toolbar, 6-button grid with info (ⓘ) dialogs, pagination row (not wired), and a child `FragmentContainerView` for sub-screens. Handles layered back navigation and a TTS gag if the dev exits mid-warning.
 - **`AudioFragment.kt`:** ShawnLin `NumberPicker` with values `(1..400) / 20f` → `"0.05"`…`"20.0"` (default index 19 = 1.0x). Save button persists to `AudioPrefs` and applies `PlaybackParameters` immediately. The picker only supports global `textColor` and center `selectedTextColor`. `tts_number_picker` exists in the layout but isn't wired.
-- **`LogsFragment.kt`:** shows the last 1000 lines of `app_logs.txt` (read on `Dispatchers.IO`). "Clear Logs" button: tap shows a hint Toast, long press deletes the file.
+- **`LogsFragment.kt`:** shows the last 1000 entries of `app_logs.txt` (read on `Dispatchers.IO`), separated by blank lines; continuation lines such as stack traces stay with their entry. "Clear Logs" button: tap shows a hint Toast, long press deletes the file.
 - **Empty stubs:** `FileManagementFragment`, `FileMarkingFragment`, `OfflineFragment`, `StatisticsFragment` (file is `statisticsFragment.kt`).
 
 ---
