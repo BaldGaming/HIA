@@ -6,6 +6,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/adminBg"
+    android:clickable="true"
+    android:focusable="true"
     tools:context=".StatisticsFragment">
 
     <androidx.appcompat.widget.Toolbar
@@ -19,5 +21,17 @@
         app:navigationIcon="@drawable/ic_arrow_back"
         app:title="Statistics"
         app:titleTextColor="@color/black" />
+
+    <!-- Azure TTS monthly usage -->
+    <TextView
+        android:id="@+id/azure_usage_text"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:padding="16dp"
+        android:textColor="@color/text"
+        android:textSize="18sp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/statistics_toolbar" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

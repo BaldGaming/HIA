@@ -1014,13 +1014,18 @@ class MainActivity : AppCompatActivity() {
         progressJob?.cancel() // Stops the background progress tracker
         voicePlayer?.release()
         soundPool?.release()
-        mediaController?.release()
+
+        // Disconnects from PlaybackService (releasing the future also releases the controller)
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
+        mediaController = null
+
         fallbackTts?.shutdown()
         super.onDestroy()
     }
 
     // Function that handles the haptic feedback (vibration)
-    private fun vibrate() {
+    fun vibrate() {
         // Gets the correct vibrator service depending on the Android version
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vibratorManager =
@@ -1040,20 +1045,24 @@ class MainActivity : AppCompatActivity() {
     private fun playAudio(url: String) {
         if (audioQueue.isEmpty() || currentAudioIndex !in audioQueue.indices) return
 
-        val mediaItem = MediaItem.fromUri(url)
+        // Tags the item with its Dropbox path, so position saves always go to the file that's actually loaded
+        val mediaItem = MediaItem.Builder()
+            .setUri(url)
+            .setMediaId(audioQueue[currentAudioIndex].path)
+            .build()
 
         mediaController?.let { controller ->
             // Marks this specific index as the currently loaded track
             loadedAudioIndex = currentAudioIndex
 
-            // Hands the track to the background engine
-            controller.setMediaItem(mediaItem)
-
             // Restores position
             val savedPosition =
                 prefs.getInt("last_pos_${audioQueue[currentAudioIndex].path}", 0).toLong()
             Timber.d("VIA_Audio: Restoring track position from prefs: $savedPosition ms")
-            controller.seekTo(savedPosition)
+
+            // Hands the track to the background engine together with its start position
+            // (one command, instead of setMediaItem() followed by a separate seekTo() that could get lost)
+            controller.setMediaItem(mediaItem, savedPosition)
 
             // Tells the Service Engine to start streaming
             controller.prepare()
@@ -1066,21 +1075,9 @@ class MainActivity : AppCompatActivity() {
         if (audioQueue.isEmpty() || currentAudioIndex !in audioQueue.indices) return
 
         mediaController?.let { player ->
-            val audioPath = audioQueue[currentAudioIndex].path // Gets the audio path
-            val rawPosition = player.currentPosition // Gets the current position
-
-            // Subtracts 3 seconds so the user has a slight overlap when resuming
-            val adjustedPosition = if (rawPosition > 3000) {
-                (rawPosition - 3000).toInt()
-            } else {
-                0
-            }
-
-            // Saves position and current index to SharedPreferences cleanly
-            prefs.edit {
-                putInt("last_pos_$audioPath", adjustedPosition)
-                putInt("last_active_index", currentAudioIndex)
-            }
+            // Saves the loaded track's position and the current index to SharedPreferences
+            savePlaybackPosition(player)
+            prefs.edit { putInt("last_active_index", currentAudioIndex) }
 
             // Pauses the player
             if (player.isPlaying) {
@@ -1091,8 +1088,27 @@ class MainActivity : AppCompatActivity() {
             // Safely releases the CPU WakeLock so it doesn't drain the battery
             if (wakeLock?.isHeld == true) wakeLock?.release()
 
-            Timber.d("VIA_Audio: Track PAUSED at $rawPosition ms, saved overlapping position as $adjustedPosition ms")
+            Timber.d("VIA_Audio: Track PAUSED")
         }
+    }
+
+    // Saves the position of the track that's actually loaded in the player (not the one the UI points at).
+    // Does nothing if nothing is loaded, so browsing or exiting after a fresh start can't overwrite a bookmark with 0.
+    private fun savePlaybackPosition(player: Player) {
+        val loadedPath = player.currentMediaItem?.mediaId
+        if (loadedPath.isNullOrEmpty()) return
+
+        val rawPosition = player.currentPosition
+
+        // Subtracts 3 seconds so the user has a slight overlap when resuming
+        val adjustedPosition = if (rawPosition > 3000) {
+            (rawPosition - 3000).toInt()
+        } else {
+            0
+        }
+
+        prefs.edit { putInt("last_pos_$loadedPath", adjustedPosition) }
+        Timber.d("VIA_Audio: Saved position $adjustedPosition ms (raw $rawPosition ms) for: $loadedPath")
     }
 
     // Function that handles fetching the direct streaming link and starting playback
@@ -1477,6 +1493,10 @@ class MainActivity : AppCompatActivity() {
         vibrate()
         pauseAudio() // This saves the current index and the 3-second-rewound position
 
+        // Forces everything saved so far onto disk right now. prefs.edit {} writes in the background,
+        // and exitProcess() below would kill the app before that write finishes.
+        prefs.edit(commit = true) { putInt("last_active_index", currentAudioIndex) }
+
         finishAndRemoveTask()
 
         // Ensures the process is actually killed
@@ -1485,7 +1505,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        connectMediaController()
+
+        // Reconnects only if there's no live connection (it now survives onStop)
+        if (mediaController?.isConnected != true) connectMediaController()
     }
 
     private fun connectMediaController() {
@@ -1559,13 +1581,26 @@ class MainActivity : AppCompatActivity() {
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_READY) {
-                            Timber.d("VIA_Audio: Playback READY and streaming successfully.")
+                            Timber.d(
+                                "VIA_Audio: Playback READY at ${mediaController?.currentPosition} ms " +
+                                        "(seekable=${mediaController?.isCurrentMediaItemSeekable}, duration=${mediaController?.duration} ms)"
+                            )
                             progressJob?.cancel()
                             progressJob = lifecycleScope.launch {
                                 Timber.d("VIA_System: Background progress tracker started.")
+                                var ticksSinceSave = 0 // One tick = 500ms
+
                                 // Loops while the controller exists and is playing
                                 while (mediaController != null) {
                                     val player = mediaController ?: break
+
+                                    // Saves the position every 15 seconds while playing,
+                                    // so it survives the OS killing the app mid-playback
+                                    if (player.isPlaying && ++ticksSinceSave >= 30) {
+                                        ticksSinceSave = 0
+                                        savePlaybackPosition(player)
+                                    }
+
                                     if (player.isPlaying && player.duration > 0) {
                                         if (currentAudioIndex !in audioQueue.indices) {
                                             kotlinx.coroutines.delay(500)
@@ -1640,6 +1675,10 @@ class MainActivity : AppCompatActivity() {
                                 syncHeardStatusToDropbox(currentPath)
                             }
 
+                            // Resets the finished file to the start, so replaying it later doesn't end instantly
+                            val endedPath = mediaController?.currentMediaItem?.mediaId
+                            if (!endedPath.isNullOrEmpty()) prefs.edit { putInt("last_pos_$endedPath", 0) }
+
                             keepScreenAwake(false)
                             var targetIndex = -1
 
@@ -1659,6 +1698,23 @@ class MainActivity : AppCompatActivity() {
                                 shouldAutoPlayNext = true
                                 speak("הקובץ הסתיים, עובר לקובץ הבא. שם הקובץ הינו $cleanTitle")
                             }
+                        }
+                    }
+
+                    // Reacts to playback starting/stopping from ANY source
+                    // (Green, headphones, notification, Google Assistant, buffering, errors)
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        val player = mediaController ?: return
+
+                        if (isPlaying) {
+                            // Keeps the CPU awake even when playback was resumed outside the app
+                            if (wakeLock?.isHeld == false) wakeLock?.acquire(14400000L)
+                        } else if (player.playbackState != Player.STATE_ENDED) {
+                            // Saves the position (STATE_ENDED is skipped, it resets the file to 0 instead)
+                            savePlaybackPosition(player)
+
+                            // Releases the CPU WakeLock on a real pause (not on a buffering stall)
+                            if (!player.playWhenReady && wakeLock?.isHeld == true) wakeLock?.release()
                         }
                     }
 
@@ -1713,12 +1769,9 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         Timber.d("VIA_System: onStop triggered. App sent to background.")
 
-        // Let's go of the remote control so the Service can keep running in the background
-        controllerFuture?.let { future ->
-            MediaController.releaseFuture(future)
-        }
-        controllerFuture = null
-        mediaController = null
+        // Keeps the MediaController connected on purpose: its listener handles track end, stream recovery,
+        // auto-heard and position saving, and all of that has to keep working with the screen off.
+        // It's released in onDestroy() instead.
 
         super.onStop()
     }

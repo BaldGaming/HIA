@@ -3,6 +3,8 @@ package com.example.via
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import timber.log.Timber
@@ -29,8 +31,13 @@ class PlaybackService : MediaSessionService() {
             .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        // Lets ExoPlayer seek in MP3s that have no seek header (Xing/VBRI) by assuming a constant bitrate.
+        // Without it those files are "unseekable" and every resume silently starts from 0:00.
+        val extractorsFactory = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+
         // Build the engine with the strict Wake Modes included
         val exoPlayer = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this, extractorsFactory))
             .setAudioAttributes(audioAttributes, true)
             .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
             .setSkipSilenceEnabled(true) // This skips over large parts of complete silence in audiobooks. I have no idea how this works. (true / false)

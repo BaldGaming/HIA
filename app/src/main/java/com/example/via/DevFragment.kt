@@ -12,14 +12,13 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageButton
 import androidx.activity.OnBackPressedCallback
-import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
-class DevFragment : Fragment() {
+class DevFragment : AdminFragment() {
 
     // Declare the button in such a way it is visible for the whole class
     private lateinit var stayBtn: ImageButton
@@ -355,6 +354,7 @@ class DevFragment : Fragment() {
                 mainActivity.speak(mainActivity.stayMessage)
             } else {
                 Timber.d("VIA_Admin: User failed to verify in time. Booting back to main screen.")
+                mainActivity.vibrate() // Signals the return to the main screen by touch too
                 stayBtn.visibility = View.INVISIBLE
                 mainActivity.speak(mainActivity.backMessage)
                 activity?.findViewById<View>(R.id.fragment_dev)?.visibility = View.GONE
@@ -389,8 +389,9 @@ class DevFragment : Fragment() {
     }
 
     private fun showMinimalDialog(info: CharSequence) {
+        // Built on the fixed-font context so the dialog ignores the phone's font-size setting too
         val builder = androidx.appcompat.app.AlertDialog.Builder(
-            requireContext(),
+            fixedFontContext(requireContext()),
             R.style.CustomAlertDialogTheme
         )
 

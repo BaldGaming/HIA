@@ -8,11 +8,10 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.Toast
 import androidx.core.content.ContextCompat
-import androidx.fragment.app.Fragment
 import com.shawnlin.numberpicker.NumberPicker
 import timber.log.Timber
 
-class AudioFragment : Fragment() {
+class AudioFragment : AdminFragment() {
 
 
     // Opens the app's private save file ("AudioPrefs") to remember speed settings
